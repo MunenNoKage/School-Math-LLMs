@@ -19,7 +19,7 @@ import torch
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, get_cosine_schedule_with_warmup
 
-from engine import MODELS
+from engine import GPU_MEMORY_SHARE, MODELS
 from prompts import build_chat
 
 
@@ -70,6 +70,7 @@ def main() -> None:
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
+    torch.cuda.set_per_process_memory_fraction(GPU_MEMORY_SHARE)
     path = MODELS.get(args.model, args.model)
 
     # Data

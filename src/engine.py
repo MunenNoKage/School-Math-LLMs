@@ -10,6 +10,10 @@ import time
 import torch
 
 
+# On Windows the driver can silently move GPU memory to RAM, which makes generation very slow.
+# With a fixed limit PyTorch raises an out-of-memory error instead, and the batch is split.
+GPU_MEMORY_SHARE = 0.85
+
 MODELS = {
     "gemma": "google/gemma-3-4b-it",
     "mamay": "INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0",
@@ -22,9 +26,10 @@ class HFEngine:
     """Batched generation with transformers (+ optional 4-bit weights and LoRA adapter)."""
 
     def __init__(self, model: str, quant: str = "4bit", adapter: str | None = None,
-                 token_budget: int = 32000) -> None:
+                 token_budget: int = 16000) -> None:
         from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
+        torch.cuda.set_per_process_memory_fraction(GPU_MEMORY_SHARE)
         path = MODELS.get(model, model)
         self.tokenizer = AutoTokenizer.from_pretrained(path)
         self.tokenizer.padding_side = "left"
@@ -99,7 +104,7 @@ class HFEngine:
             )
             return self.tokenizer.batch_decode(out[:, enc.input_ids.shape[1]:], skip_special_tokens=True)
 
-        except torch.OutOfMemoryError:
+        except (torch.OutOfMemoryError, torch.AcceleratorError):
             if len(prompts) == 1:
                 raise
             torch.cuda.empty_cache()

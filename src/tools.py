@@ -73,6 +73,11 @@ def printed_to_fraction(printed: str | None) -> Fraction | None:
 
     if value.denominator > 10**6:
         value = Fraction(round(Decimal(value.numerator) / Decimal(value.denominator), 9))
+
+    # A float like 0.333333333 is a rounded simple fraction (1/3)
+    simple = value.limit_denominator(1000)
+    if value.denominator > 10**6 and abs(simple - value) < Fraction(1, 10**8):
+        value = simple
     return value
 
 

@@ -1,0 +1,99 @@
+"""Tables for the notebooks: accuracy of every run, per-skill accuracy and error types."""
+
+import json
+from pathlib import Path
+
+import pandas as pd
+
+from data import OUT_DIR, load_data
+from tools import extract_code
+
+
+PRED_DIR = OUT_DIR / "preds"
+
+
+def load_run(tag: str) -> pd.DataFrame:
+    """Predictions of one run, e.g. "mamay__code__val"."""
+    return pd.read_parquet(PRED_DIR / f"{tag}.parquet")
+
+
+def results_table(split: str = "val") -> pd.DataFrame:
+    """Accuracy of every saved run on a split with known answers."""
+    rows = []
+    for path in sorted(PRED_DIR.glob(f"*__{split}.parquet")):
+        model, strategy, _ = path.stem.split("__")
+        df = pd.read_parquet(path)
+        rows.append({
+            "model": model,
+            "strategy": strategy,
+            "accuracy": (df["pred"] == df["answer"]).mean(),
+            "no_answer": (df["pred"] == "0").mean() - (df["answer"] == "0").mean(),
+            "rows": len(df),
+        })
+    return pd.DataFrame(rows).sort_values("accuracy", ascending=False).reset_index(drop=True)
+
+
+def per_skill(tags: list[str]) -> pd.DataFrame:
+    """Accuracy per skill (rows) for several runs (columns)."""
+    columns = {}
+    for tag in tags:
+        df = load_run(tag)
+        columns[tag] = (df["pred"] == df["answer"]).groupby(df["skill"]).mean()
+    return pd.DataFrame(columns)
+
+
+def typical_error_values() -> dict[str, dict[str, str]]:
+    """For every train problem: {wrong value: misconception id} from `typical_errors`."""
+    train, _ = load_data()
+    result = {}
+    for row in train.itertuples():
+        errors = json.loads(row.typical_errors) if row.typical_errors else []
+        result[row.id] = {e["value"]: e["id"] for e in errors}
+    return result
+
+
+def error_types(tag: str) -> pd.DataFrame:
+    """Sort every wrong answer of a run into a few simple groups.
+
+    - no answer: nothing could be read from the reply
+    - code failed: the program did not print a number (code strategies)
+    - typical error: the wrong value is one of the known misconceptions of this problem
+    - other: any other wrong number
+    """
+    df = load_run(tag)
+    known = typical_error_values()
+    code_strategy = "__code" in tag
+
+    rows = []
+    for row in df[df["pred"] != df["answer"]].itertuples():
+        reply = json.loads(row.replies)[0]
+        if row.pred == "0" and row.answer != "0":
+            kind = "no answer"
+        elif code_strategy and extract_code(reply) is None:
+            kind = "no code"
+        elif row.pred in known.get(row.id, {}):
+            kind = "typical error: " + known[row.id][row.pred]
+        else:
+            kind = "other"
+        rows.append({"id": row.id, "skill": row.skill, "statement": row.statement,
+                     "answer": row.answer, "pred": row.pred, "kind": kind})
+    return pd.DataFrame(rows)
+
+
+def show_reply(tag: str, problem_id: str, max_chars: int = 1200) -> None:
+    """Print the first reply of a run for one problem (shortened)."""
+    df = load_run(tag)
+    row = df[df["id"] == problem_id].iloc[0]
+    reply = json.loads(row["replies"])[0]
+    print(f"{row['statement']}\nanswer: {row['answer']}, predicted: {row['pred']}\n")
+    print(reply[:max_chars] + (" ..." if len(reply) > max_chars else ""))
+
+
+def save_submission(tag: str, path: Path) -> pd.DataFrame:
+    """Write predictions of a test run in the order of sample_submission.csv."""
+    df = load_run(tag)
+    _, test = load_data()
+    sub = test[["id"]].merge(df[["id", "pred"]], on="id", how="left")
+    sub["answer"] = sub["pred"].fillna("0")
+    sub[["id", "answer"]].to_csv(path, index=False)
+    return sub[["id", "answer"]]
