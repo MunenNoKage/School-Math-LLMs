@@ -4,7 +4,7 @@ Examples:
     python src/infer.py --model mamay --strategies direct cot code --split val
     python src/infer.py --model gemma --strategies code_fs --shots outputs/teacher_code.csv --split val
     python src/infer.py --model mamay --strategies code_fs --n 8 --temperature 0.7 --split val test
-    python src/infer.py --model outputs/merged/mamay_sft --strategies code --split val test
+    python src/infer.py --model mamay --adapter outputs/lora/mamay_code --strategies code --split val test
 
 Output: outputs/preds/<name>__<strategy>__<split>.parquet with the raw replies and the voted answer.
 """
@@ -18,43 +18,8 @@ import pandas as pd
 
 from data import OUT_DIR, accuracy, extract_answer, format_answer, load_split, to_fraction
 from prompts import build_chat, is_code_strategy, pick_shots
+from engine import make_engine
 from tools import extract_code, printed_to_fraction, run_many
-
-
-MODELS = {
-    "gemma": "google/gemma-3-4b-it",
-    "mamay": "INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0",
-    "qwen4": "Qwen/Qwen3-4B",
-    "qwen8": "Qwen/Qwen3-8B",
-}
-
-
-def load_llm(model: str, dtype: str, tp: int, max_len: int):
-    """Create a vLLM engine for a model name from MODELS or a local folder."""
-    from vllm import LLM
-
-    path = MODELS.get(model, model)
-    extra = {"limit_mm_per_prompt": {"image": 0}} if "gemma" in path.lower() or "mamay" in path.lower() else {}
-    return LLM(
-        path,
-        dtype=dtype,
-        tensor_parallel_size=tp,
-        max_model_len=max_len,
-        gpu_memory_utilization=0.9,
-        seed=0,
-        **extra,
-    )
-
-
-def generate(llm, chats: list[list[dict]], n: int, temperature: float, max_tokens: int, thinking: bool) -> list[list[str]]:
-    """Generate n replies for every chat. With n=1 and temperature 0 decoding is greedy."""
-    from vllm import SamplingParams
-
-    params = SamplingParams(n=n, temperature=temperature, top_p=0.95 if temperature > 0 else 1.0,
-                            max_tokens=max_tokens, seed=0)
-    outputs = llm.chat(chats, params, use_tqdm=False,
-                       chat_template_kwargs={"enable_thinking": thinking})
-    return [[c.text for c in out.outputs] for out in outputs]
 
 
 def answers_for_replies(replies: list[list[str]], statements: list[str], code_strategy: bool) -> list[list[str | None]]:
@@ -107,9 +72,10 @@ def main() -> None:
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--max_tokens", type=int, default=1024)
     parser.add_argument("--thinking", action="store_true")
-    parser.add_argument("--dtype", default="float16")
-    parser.add_argument("--tp", type=int, default=1)
-    parser.add_argument("--max_len", type=int, default=4096)
+    parser.add_argument("--adapter", default=None, help="LoRA adapter folder")
+    parser.add_argument("--backend", default="hf", help="hf (transformers) or vllm")
+    parser.add_argument("--quant", default="4bit", help="4bit or none, for the hf backend")
+    parser.add_argument("--extra", default=None, help="csv with extra problems, used as split 'extra'")
     parser.add_argument("--limit", type=int, default=None, help="only the first rows, for a quick check")
     args = parser.parse_args()
 
@@ -118,7 +84,11 @@ def main() -> None:
     splits = {"train": train, "val": val, "test": test}
     shots_pool = pd.read_csv(args.shots, dtype=str, keep_default_na=False) if args.shots else None
 
-    llm = load_llm(args.model, args.dtype, args.tp, args.max_len)
+    if args.extra:
+        splits["extra"] = pd.read_csv(args.extra, dtype=str, keep_default_na=False)
+
+    options = {"quant": args.quant} if args.backend == "hf" else {}
+    engine = make_engine(args.backend, args.model, args.adapter, **options)
     out_dir = OUT_DIR / "preds"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -128,8 +98,10 @@ def main() -> None:
         for strategy in args.strategies:
             start = time.time()
             chats = make_chats(df, strategy, shots_pool, args.k)
-            replies = generate(llm, chats, args.n, args.temperature, args.max_tokens, args.thinking)
-            answers = answers_for_replies(replies, df["statement"].tolist(), is_code_strategy(strategy))
+            code = is_code_strategy(strategy)
+            replies = engine.generate(chats, args.n, args.temperature, args.max_tokens, args.thinking,
+                                      stop=["```\n"] if code else None)
+            answers = answers_for_replies(replies, df["statement"].tolist(), code)
 
             result = df[["id", "skill", "statement"] + (["answer"] if "answer" in df else [])].copy()
             result["replies"] = [json.dumps(r, ensure_ascii=False) for r in replies]

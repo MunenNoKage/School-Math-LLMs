@@ -35,10 +35,12 @@ def run_code(code: str) -> str | None:
     """Run code in a separate interpreter and return the last printed line."""
     try:
         result = subprocess.run(
-            [sys.executable, "-I", "-c", PRELUDE + code],
+            [sys.executable, "-I", "-X", "utf8", "-c", PRELUDE + code],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=TIMEOUT,
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return None
@@ -47,28 +49,30 @@ def run_code(code: str) -> str | None:
     return lines[-1] if lines else None
 
 
-def printed_to_fraction(printed: str | None):
-    """Turn a printed result ("0.30000000000000004", "7/20", "Fraction(7, 20)") into a Fraction.
+def printed_to_fraction(printed: str | None) -> Fraction | None:
+    """Turn a printed result into a Fraction.
 
-    Floats are rounded to 9 digits so that binary noise disappears.
+    Works for "0.30000000000000004", "7/20", "Fraction(7, 20)" and for a sentence
+    like "Об'єм куба дорівнює 1728" (the last number is taken).
+    Values are rounded to 9 digits so that the binary noise of floats disappears.
     """
     if printed is None:
         return None
 
     printed = printed.strip().rstrip(".")
-    match = re.fullmatch(r"Fraction\((-?\d+),\s*(\d+)\)", printed)
+    match = re.search(r"Fraction\((-?\d+),\s*(\d+)\)", printed)
     if match:
         return Fraction(int(match.group(1)), int(match.group(2)))
 
     value = to_fraction(printed)
     if value is None:
+        numbers = re.findall(r"-?\d+(?:\.\d+)?(?:/\d+)?", printed)
+        value = to_fraction(numbers[-1]) if numbers else None
+    if value is None:
         return None
 
-    if "." in printed and "/" not in printed:
-        try:
-            value = Fraction(round(Decimal(printed.replace(",", ".")), 9))
-        except ArithmeticError:
-            return None
+    if value.denominator > 10**6:
+        value = Fraction(round(Decimal(value.numerator) / Decimal(value.denominator), 9))
     return value
 
 
