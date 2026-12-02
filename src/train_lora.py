@@ -16,7 +16,7 @@ import time
 
 import pandas as pd
 import torch
-from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, get_cosine_schedule_with_warmup
 
 from engine import GPU_MEMORY_SHARE, MODELS
@@ -63,8 +63,8 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--lr", type=float, default=2e-4)
     parser.add_argument("--rank", type=int, default=16)
-    parser.add_argument("--batch", type=int, default=4)
-    parser.add_argument("--accum", type=int, default=4)
+    parser.add_argument("--batch", type=int, default=2)
+    parser.add_argument("--accum", type=int, default=8)
     parser.add_argument("--max_len", type=int, default=768)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
@@ -90,7 +90,10 @@ def main() -> None:
         device_map="cuda:0",
         attn_implementation="eager",
     )
-    model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+    # Gradient checkpointing saves memory; the other weights stay in bf16 (no upcast to fp32)
+    model.config.use_cache = False
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.enable_input_require_grads()
     lora = LoraConfig(
         r=args.rank,
         lora_alpha=2 * args.rank,
