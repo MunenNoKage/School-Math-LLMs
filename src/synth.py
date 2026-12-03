@@ -4,7 +4,7 @@ Every generator returns (statement, answer as Fraction). The answers are written
 the canonical format by `data.format_answer`, the same function used for the model.
 Problems that exactly repeat a validation or test statement are dropped.
 
-Usage: python src/synth.py --per_skill 150
+Usage: python src/synth.py --per_skill 150 --use_per_skill 60
 """
 
 import argparse
@@ -432,10 +432,14 @@ def generate(per_skill: int, seed: int = 0) -> pd.DataFrame:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--per_skill", type=int, default=150)
+    parser.add_argument("--use_per_skill", type=int, default=60, help="problems per skill given to the teacher")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
     synth = generate(args.per_skill, args.seed)
     OUT_DIR.mkdir(exist_ok=True)
     synth.to_csv(OUT_DIR / "synth.csv", index=False)
-    print(f"{len(synth)} problems saved to {OUT_DIR / 'synth.csv'}")
+
+    used = synth.groupby("skill").head(args.use_per_skill)
+    used.to_csv(OUT_DIR / f"synth{args.use_per_skill}.csv", index=False)
+    print(f"{len(synth)} problems saved, {len(used)} of them in synth{args.use_per_skill}.csv")

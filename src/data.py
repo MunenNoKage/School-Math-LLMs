@@ -159,3 +159,16 @@ def normalize(raw: str | None, statement: str) -> str:
 def accuracy(pred: pd.Series, gold: pd.Series) -> float:
     """Share of exact matches between canonical answers."""
     return float((pred.astype(str).values == gold.astype(str).values).mean())
+
+
+def fewshot_source(per_skill: int = 8) -> pd.DataFrame:
+    """Train-part problems that get teacher solutions for few-shot prompts."""
+    train, _, _ = load_split()
+    pool = train.groupby("skill", group_keys=False).sample(n=per_skill, random_state=SEED)
+    return pool[["id", "skill", "statement", "answer"]]
+
+
+if __name__ == "__main__":
+    OUT_DIR.mkdir(exist_ok=True)
+    fewshot_source().to_csv(OUT_DIR / "fewshot_src.csv", index=False)
+    print(f"few-shot source problems saved to {OUT_DIR / 'fewshot_src.csv'}")
