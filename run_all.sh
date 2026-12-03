@@ -24,7 +24,7 @@ for M in mamay gemma; do
   python src/infer.py --model $M --strategies code_fs --shots outputs/shots_code.csv --split val --max_tokens 512
   python src/infer.py --model $M --strategies cot_fs --shots outputs/shots_cot.csv --split val --max_tokens 512
 done
-python src/infer.py --model mamay --strategies code_fs --shots outputs/shots_code.csv --split val --n 5 --temperature 0.7 --max_tokens 512
+python src/infer.py --model mamay --strategies code_fs --shots outputs/shots_code.csv --split val --n 5 --temperature 0.7 --max_tokens 384
 
 # 4. LoRA fine-tuning of MamayLM: train part only, then train part + synthetic problems
 python src/train_lora.py --model mamay --data outputs/sft_train.csv --out outputs/lora/mamay_sft
@@ -37,5 +37,5 @@ done
 # 5. Test predictions and submissions
 python src/infer.py --model mamay --name mamay_sft_synth --adapter outputs/lora/mamay_sft_synth --strategies code --split test --max_tokens 384
 python src/make_submission.py --tag mamay_sft_synth__code__test --out submissions/01_mamay_sft_synth_code.csv
-python src/infer.py --model mamay --strategies code_fs --shots outputs/shots_code.csv --split test --max_tokens 512
-python src/make_submission.py --tag mamay__code_fs__test --out submissions/02_mamay_code_fs.csv
+python src/infer.py --model mamay --name mamay_sft --adapter outputs/lora/mamay_sft --strategies code --split test --max_tokens 384
+python src/make_submission.py --tag mamay_sft__code__test --out submissions/02_mamay_sft_code.csv
