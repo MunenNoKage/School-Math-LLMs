@@ -23,7 +23,7 @@ date: 2026-12-03
 | CoT, 3-shot | 89.7% | 89.7% |
 | code (tool use) | 92.6% | 94.1% |
 | code, 3-shot | 98.2% | **98.7%** |
-| code, 3-shot, self-consistency (5 samples, T=0.7) | – | {SC5} |
+| code, 3-shot, self-consistency (5 samples, T=0.7) | – | 98.7% |
 | vote of code + CoT + plan answers | 95.8% | 94.1% |
 
 **CoT** asks to think step by step and to finish with `Відповідь: <число>`. **Plan-then-solve** asks for a plan first, then one action per line. **3-shot** adds 3 solved problems of the *same skill* (the skill is given in test too) as earlier chat turns; their solutions were written by Qwen3-4B for train-part problems and checked against the answers. In **code** mode the model writes a short Python program, we run it in a separate process (5 s limit) and read the last printed number. The model only gives the orders, and Python carries them out.
@@ -40,7 +40,7 @@ With code all arithmetic skills reach 100%. The remaining errors are about under
 
 | MamayLM, code prompt | Training data | Greedy | One sample, T=0.7 |
 | --- | --- | --- | --- |
-| best prompting (3-shot) | – | 98.7% | – |
+| best prompting (3-shot) | – | 98.7% | 98.51% |
 | + LoRA | 1,058 train-part programs | **100.0%** | 99.69% |
 | + LoRA | + 1,726 synthetic programs | **100.0%** | **99.87%** |
 
@@ -60,6 +60,7 @@ The final model is MamayLM-4B + the LoRA adapter trained on the train part and t
 ## What did not work
 
 - **The first code prompt** said "use Fraction for fractions". The models then used `Fraction` everywhere: `Fraction(96, 52)` for 96 × 52, `.quantize()` for rounding. Qwen3-4B solved only 85.5% of the train part. Asking for plain arithmetic and `math.gcd`/`math.lcm` gave 99.0%.
+- **Self-consistency** on top of 3-shot code: the vote of 5 sampled programs gives 98.7%, the same as greedy decoding, for 5× the time.
 - **Zero-shot CoT and plan-then-solve** stayed below 80%: the models know *what* to do, but lose borrows in long arithmetic, like 1000 − 7 done in the head.
 - **Infrastructure.** Kaggle GPUs were not available, so every run used the laptop GPU. Long generation runs and the first LoRA training ran out of the 8 GB of memory and had to be restarted with smaller batches and a lighter loss computation.
 
