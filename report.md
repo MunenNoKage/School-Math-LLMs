@@ -1,40 +1,81 @@
 ---
-title: Homework 1 -- Your Title Here
-author: John Doe
+title: Homework 4 -- Ukrainian School Math with Small LLMs
+author: Roman Prokhorov
 course: Artificial Intelligence · UCU
-date: 2026-10-12
+date: 2026-12-03
 ---
 
-## Introduction
+## Setup
 
-Write your report here using regular **Markdown**. This text is an example — replace it.
+**Validation.** 30% of every skill from `train.csv` (457 problems, seed 42) is the validation split, and every number below is measured on it. The other 1,069 problems are used only for few-shot examples and training data. No statement is shared between train, validation and test.
 
-## Method
+**Hardware.** Kaggle GPUs were not available for my account (phone verification), so everything ran on a laptop RTX 4060 with 8 GB. A 4B model in 16-bit does not fit, so the weights are loaded in 4-bit (NF4) with bf16 compute, which also avoids the float16 overflow of Gemma. Generation is batched greedy decoding with `transformers`. The reference numbers in the task are in full precision, so my text-only baselines are a bit lower.
 
-Inline math works with single dollars: $f(x) = \sigma(Wx + b)$. Display math uses double dollars:
+**Answer format.** The model output is turned into an exact fraction and written back in the canonical format. A non-integer answer is a decimal when the statement contains a decimal number, otherwise a fraction (`926 : 1000` → `463/500`, but `1,012 : 1000` → `0.001012`). This rule rebuilds all 1,526 train answers from their values.
 
-$$
-\mathcal{L}(\theta) = -\frac{1}{N}\sum_{i=1}^{N} y_i \log \hat{y}_i
-$$
+## Prompting
 
-Code blocks are highlighted:
+| Strategy | Gemma-3-4B | MamayLM-4B |
+| --- | --- | --- |
+| direct answer | 62.6% | 68.5% |
+| chain-of-thought (CoT) | 79.0% | 77.7% |
+| plan-then-solve | 74.2% | 79.2% |
+| CoT, 3-shot | 89.7% | 89.7% |
+| code (tool use) | 92.6% | 94.1% |
+| code, 3-shot | 98.2% | **98.7%** |
+| code, 3-shot, self-consistency (5 samples, T=0.7) | – | {SC5} |
+| vote of code + CoT + plan answers | 95.8% | 94.1% |
 
-```python
-def accuracy(y_true, y_pred):
-    return (y_true == y_pred).mean()
+**CoT** asks to think step by step and to finish with `Відповідь: <число>`. **Plan-then-solve** asks for a plan first, then one action per line. **3-shot** adds 3 solved problems of the *same skill* (the skill is given in test too) as earlier chat turns; their solutions were written by Qwen3-4B for train-part problems and checked against the answers. In **code** mode the model writes a short Python program, we run it in a separate process (5 s limit) and read the last printed number. The model only gives the orders, and Python carries them out.
+
+**Analysis.** In text mode both models fail where the task says: long subtraction and division, decimals, GCD/LCM, rounding, reducing fractions (MamayLM CoT: 17% on decimal subtraction, 39% on column subtraction). Step-by-step text even hurts one-step skills: on `D-SUB` the direct answer is right in 67% of cases and CoT only in 17%, with reasoning like "9,2 + 6,8: 9 + 6 = 15, 2 + 8 = 10, so 15,10". Direct answers, in turn, fail on multi-step skills (averages 28%, order of operations 11%). Plan-then-solve did not go "just as planned": it helps MamayLM a little and hurts Gemma.
+
+With code all arithmetic skills reach 100%. The remaining errors are about understanding: `round(x)` without the place, `1 т = 100 ц`, numerator vs denominator. Only 16 of 102 CoT errors are among the `typical_errors` of the data (the rest are arithmetic slips), but 14 of 27 code errors are, mostly `cut_off` in rounding. Three examples of the same skill fix almost all of them. Different prompts make different mistakes, so for Gemma a vote of code, CoT and plan answers beats every single zero-shot prompt (95.8%); for MamayLM it only equals code alone.
+
+## Fine-tuning
+
+**Data.** The teacher Qwen3-4B (no thinking) wrote a program with the same `code` prompt for every train-part problem and for 1,740 synthetic problems. A program is kept only if it prints the correct answer: 1,058 of 1,069 (99.0%) and 1,726 of 1,740 (99.2%). The synthetic problems come from my own generators (`src/synth.py`, 60 per skill): the same kinds of statements with new numbers, plus a few new templates. Their answers are computed exactly, and a problem is dropped if its text equals a validation or test statement. The teacher never sees validation or test problems.
+
+**Training.** QLoRA on MamayLM (better than Gemma in code mode): 4-bit base, LoRA rank 16 (alpha 32) on all attention and MLP projections, 2 epochs, lr 2e-4 with a cosine schedule, effective batch 16, loss only on the answer tokens. Training and inference use the zero-shot `code` prompt, so no examples are needed.
+
+| MamayLM, code prompt | Training data | Greedy | One sample, T=0.7 |
+| --- | --- | --- | --- |
+| best prompting (3-shot) | – | 98.7% | – |
+| + LoRA | 1,058 train-part programs | **100.0%** | 99.69% |
+| + LoRA | + 1,726 synthetic programs | **100.0%** | **99.87%** |
+
+Both adapters solve every validation problem with the short prompt, so fine-tuning beats the best prompting result. The last few-shot errors (tonnes vs centners, minutes turned into seconds) are gone. With 457 problems a 95% interval for 100% still goes down to 99.2%. Greedy accuracy cannot show the effect of the synthetic data, so I also measured the accuracy of single sampled programs (temperature 0.7, 5 per problem). With synthetic data the wrong samples drop from 7 to 3 of 2,285, mostly mass-unit conversions (`U-MASS`), where the generators add many unit pairs. The effect is small, but it points the same way as the test set: there the two adapters disagree on only 7 of 3,561 problems, all of them mass conversions.
+
+Adapter with model card: [MunenNoKage/MamayLM-4B-uk-school-math-lora](https://huggingface.co/MunenNoKage/MamayLM-4B-uk-school-math-lora).
+
+## Final model and submissions
+
+The final model is MamayLM-4B + the LoRA adapter trained on the train part and the synthetic problems: zero-shot `code` prompt, greedy decoding, 4-bit weights, the printed number written in the canonical format. All 3,561 test problems got an answer. The second submission is the adapter trained without synthetic data; together they show the effect of the synthetic data on the leaderboard: {LB}
+
+| Selected submission | Model | Validation |
+| --- | --- | --- |
+| `submissions/01_mamay_sft_synth_code.csv` | MamayLM + LoRA, code | 100.0% |
+| `submissions/02_mamay_sft_code.csv` | MamayLM + LoRA without synthetic data, code | 100.0% |
+
+## What did not work
+
+- **The first code prompt** said "use Fraction for fractions". The models then used `Fraction` everywhere: `Fraction(96, 52)` for 96 × 52, `.quantize()` for rounding. Qwen3-4B solved only 85.5% of the train part. Asking for plain arithmetic and `math.gcd`/`math.lcm` gave 99.0%.
+- **CoT and plan-then-solve** stayed below 80%: the models know *what* to do, but lose borrows in long arithmetic, like 1000 − 7 done in the head.
+- **Infrastructure.** Kaggle kernels from the CLI got no GPU and WSL was broken, so vLLM was not an option. On Windows the driver silently moved GPU memory to RAM and generation became about 10× slower; a fixed PyTorch memory limit with batch splitting on out-of-memory solved it. LoRA training first ran out of memory because of the 262k-token vocabulary; computing logits only for the answer tokens fixed it.
+
+## How to run
+
+Python 3.12, a CUDA GPU with 8 GB, `pip install torch transformers accelerate peft bitsandbytes pandas pyarrow matplotlib jupyter`, competition files in `data/`. `bash run_all.sh` runs every step in order (about 7 hours on an RTX 4060). The final model alone (the adapter path can also be the Hugging Face id):
+
+```bash
+python src/infer.py --model mamay --name mamay_sft_synth --adapter outputs/lora/mamay_sft_synth --strategies code --split test --max_tokens 384
+python src/make_submission.py --tag mamay_sft_synth__code__test --out submissions/01_mamay_sft_synth_code.csv
 ```
 
-## Results
+Notebooks: `01_eda` (data, answer format, split), `02_prompting` (results, per-skill accuracy, errors), `03_finetuning` (teacher data, training, comparison, figures).
 
-| Model    | Accuracy | F1   |
-|----------|----------|------|
-| Baseline | 0.71     | 0.68 |
-| Ours     | 0.84     | 0.82 |
+## Appendix
 
-Images go into the `images/` folder:
+![Validation accuracy of all strategies](images/strategies.png)
 
-<!-- ![Training loss](images/loss.png) -->
-
-## Conclusion
-
-> Summarize your findings here.
+![Accuracy per skill](images/skills.png)
