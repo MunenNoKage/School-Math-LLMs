@@ -144,18 +144,6 @@ def extract_answer(text: str) -> str | None:
     return numbers[0] if len(tail) > 1 and NUMBER.findall(part) else numbers[-1]
 
 
-def normalize(raw: str | None, statement: str) -> str:
-    """Model output -> canonical answer string, "0" when nothing could be read."""
-    if raw is None:
-        return "0"
-
-    value = to_fraction(raw)
-    if value is None:
-        return "0"
-
-    return format_answer(value, statement)
-
-
 def accuracy(pred: pd.Series, gold: pd.Series) -> float:
     """Share of exact matches between canonical answers."""
     return float((pred.astype(str).values == gold.astype(str).values).mean())

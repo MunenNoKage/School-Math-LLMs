@@ -83,7 +83,7 @@ def printed_to_fraction(printed: str | None) -> Fraction | None:
 
 def run_many(codes: list[str | None], workers: int = 8) -> list[str | None]:
     """Run many programs in parallel; None code gives None result."""
-    def one(code):
+    def one(code: str | None) -> str | None:
         return run_code(code) if code else None
 
     with ThreadPoolExecutor(workers) as pool:

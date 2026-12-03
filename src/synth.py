@@ -17,6 +17,9 @@ import pandas as pd
 from data import OUT_DIR, format_answer, load_split
 
 
+Problem = tuple[str, Fraction]
+
+
 def plural(n: int, one: str, few: str, many: str) -> str:
     """Ukrainian noun form after a number: 1 зошит, 2 зошити, 5 зошитів."""
     if n % 10 == 1 and n % 100 != 11:
@@ -33,35 +36,41 @@ def dec(value: Fraction) -> str:
 
 
 def r(a: int, b: int) -> int:
+    """Random integer from a to b inclusive."""
     return random.randint(a, b)
 
 
 # --- natural numbers ---------------------------------------------------------------
 
-def n_add_multi():
+def n_add_multi() -> Problem:
+    """Column addition of two three-digit numbers."""
     a, b = r(100, 999), r(100, 999)
     return f"Обчисли: {a} + {b}", Fraction(a + b)
 
 
-def n_sub_multi():
+def n_sub_multi() -> Problem:
+    """Column subtraction of two three-digit numbers."""
     a = r(200, 999)
     b = r(100, a - 1)
     return f"Обчисли: {a} - {b}", Fraction(a - b)
 
 
-def n_mul_multi():
+def n_mul_multi() -> Problem:
+    """Multiplication by a one- or two-digit number."""
     a = r(12, 499)
     b = r(2, 99)
     return f"Обчисли: {a} × {b}", Fraction(a * b)
 
 
-def n_div_multi():
+def n_div_multi() -> Problem:
+    """Division without remainder by a one-digit number."""
     b = r(2, 9)
     q = random.choice([r(11, 999), r(100, 9999), r(1000, 9999) // 10 * 10 + r(0, 9)])
     return f"Обчисли: {q * b} : {b}", Fraction(q)
 
 
-def n_divrem():
+def n_divrem() -> Problem:
+    """Remainder or incomplete quotient of a division."""
     b = r(3, 12)
     a = r(20, 300)
     if random.random() < 0.5:
@@ -69,7 +78,8 @@ def n_divrem():
     return f"Знайди неповну частку від ділення {a} на {b}.", Fraction(a // b)
 
 
-def n_divtest():
+def n_divtest() -> Problem:
+    """How many of eight numbers are divisible by 2, 3, 5, 9 or 10."""
     d = random.choice([2, 3, 5, 9, 10])
     nums = [r(100, 999) for _ in range(8)]
     count = sum(n % d == 0 for n in nums)
@@ -77,7 +87,8 @@ def n_divtest():
     return f"Скільки з чисел {listed} діляться на {d}?", Fraction(count)
 
 
-def n_gcd():
+def n_gcd() -> Problem:
+    """Greatest common divisor of two numbers with a common factor."""
     g = random.choice([2, 3, 4, 5, 6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 25])
     a, b = g * r(1, 12), g * r(1, 12)
     if a == b:
@@ -85,21 +96,24 @@ def n_gcd():
     return f"Знайди найбільший спільний дільник чисел {a} і {b}.", Fraction(gcd(a, b))
 
 
-def n_lcm():
+def n_lcm() -> Problem:
+    """Least common multiple of two numbers."""
     a, b = r(4, 64), r(4, 64)
     if a == b:
         b += 2
     return f"Знайди найменше спільне кратне чисел {a} і {b}.", Fraction(lcm(a, b))
 
 
-def n_round():
+def n_round() -> Problem:
+    """Rounding to tens, hundreds or thousands (half up)."""
     place, word = random.choice([(10, "десятків"), (100, "сотень"), (1000, "тисяч")])
     n = r(place, 999999)
     rounded = (n + place // 2) // place * place
     return f"Округли число {n} до {word}.", Fraction(rounded)
 
 
-def n_order():
+def n_order() -> Problem:
+    """Order of operations: a + b × c or a - b × c."""
     b, c = r(2, 20), r(2, 9)
     if random.random() < 0.5:
         a = r(10, 140)
@@ -108,7 +122,8 @@ def n_order():
     return f"Обчисли: {a} - {b} × {c}", Fraction(a - b * c)
 
 
-def n_power():
+def n_power() -> Problem:
+    """A power, maybe plus or minus a number."""
     sup = {2: "²", 3: "³", 4: "⁴", 5: "⁵"}
     p = random.choice([2, 2, 3, 3, 4, 5])
     base = {2: r(2, 20), 3: r(2, 10), 4: r(2, 6), 5: r(2, 4)}[p]
@@ -123,7 +138,8 @@ def n_power():
 
 # --- equations ---------------------------------------------------------------------
 
-def eq_add_sub():
+def eq_add_sub() -> Problem:
+    """Equation with addition or subtraction."""
     x, a = r(5, 500), r(5, 500)
     form = random.randint(0, 3)
     if form == 0:
@@ -135,7 +151,8 @@ def eq_add_sub():
     return f"Розв'яжи рівняння: {x + a} - x = {a}", Fraction(x)
 
 
-def eq_mul():
+def eq_mul() -> Problem:
+    """Equation with multiplication or division."""
     x, a = r(2, 40), r(2, 12)
     form = random.randint(0, 3)
     if form == 0:
@@ -155,18 +172,21 @@ def tenths() -> Fraction:
     return Fraction(n if n % 10 else n + 1, 10)
 
 
-def d_add():
+def d_add() -> Problem:
+    """Sum of two decimals with tenths."""
     a, b = tenths(), tenths()
     return f"Обчисли: {dec(a)} + {dec(b)}", a + b
 
 
-def d_sub():
+def d_sub() -> Problem:
+    """Difference of two decimals."""
     a = Fraction(r(300, 2999), 100)
     b = Fraction(r(11, min(299, int(a * 10) - 1)), 10)
     return f"Обчисли: {dec(a)} - {dec(b)}", a - b
 
 
-def d_mul10():
+def d_mul10() -> Problem:
+    """Multiplication or division by 10, 100 or 1000."""
     k = random.choice([10, 100, 1000])
     if random.random() < 0.2:
         a = Fraction(r(11, 999))
@@ -178,7 +198,8 @@ def d_mul10():
     return f"Обчисли: {text} : {k}", a / k
 
 
-def f_reduce():
+def f_reduce() -> Problem:
+    """Numerator, denominator or the factor of a fully reduced fraction."""
     g = r(2, 15)
     num, den = r(1, 11), r(2, 12)
     while gcd(num, den) != 1 or num >= den:
@@ -192,7 +213,8 @@ def f_reduce():
     return f"На яке найбільше число можна скоротити дріб {a}/{b}?", Fraction(g)
 
 
-def f_mixed():
+def f_mixed() -> Problem:
+    """Whole or fractional part of an improper fraction."""
     den = r(2, 12)
     num = den * r(1, 12) + r(1, den - 1)
     if random.random() < 0.5:
@@ -203,7 +225,8 @@ def f_mixed():
     )
 
 
-def p_pct():
+def p_pct() -> Problem:
+    """Percent of a number or a number by its percent."""
     p = random.choice([5, 10, 20, 25, 40, 50, 60, 75, 80])
     whole = r(2, 40) * 20
     part = whole * p // 100
@@ -221,7 +244,8 @@ def p_pct():
     return f"Туристи пройшли {p}% маршруту, і це {part} км. Яка довжина всього маршруту в кілометрах?", Fraction(whole)
 
 
-def avg():
+def avg() -> Problem:
+    """Average of 3-5 numbers with an integer result."""
     k = r(3, 5)
     mean = r(8, 60)
     nums = [mean + r(-8, 8) for _ in range(k - 1)]
@@ -257,7 +281,7 @@ TIME_TO = {"с": "секунди", "хв": "хвилини", "год": "годи
 TIME_IN = {"с": "секундах", "хв": "хвилинах", "год": "годинах"}
 
 
-def convert(table: dict, to_word: dict, in_word: dict, pairs: list[tuple[str, str]]):
+def convert(table: dict, to_word: dict, in_word: dict, pairs: list[tuple[str, str]]) -> Problem:
     """Unit conversion "Переведи 5 м у сантиметри" or a compound "Запиши в см: 7 м 65 см"."""
     big, small = random.choice(pairs)
     ratio = table[big] // table[small]
@@ -274,17 +298,20 @@ def convert(table: dict, to_word: dict, in_word: dict, pairs: list[tuple[str, st
     return f"Переведи {a} {small} у {to_word[big]}.", Fraction(a // ratio)
 
 
-def u_len():
+def u_len() -> Problem:
+    """Conversion of length units."""
     pairs = [("см", "мм"), ("дм", "см"), ("м", "дм"), ("м", "см"), ("м", "мм"), ("км", "м"), ("дм", "мм")]
     return convert(LEN, LEN_TO, LEN_IN, pairs)
 
 
-def u_mass():
+def u_mass() -> Problem:
+    """Conversion of mass units."""
     pairs = [("кг", "г"), ("ц", "кг"), ("т", "кг"), ("т", "ц")]
     return convert(MASS, MASS_TO, MASS_IN, pairs)
 
 
-def u_time():
+def u_time() -> Problem:
+    """Conversion of time units."""
     pairs = [("хв", "с"), ("год", "хв")]
     return convert(TIME, TIME_TO, TIME_IN, pairs)
 
@@ -294,7 +321,8 @@ def u_time():
 UNITS = ["мм", "см", "дм", "м", "км"]
 
 
-def g_area():
+def g_area() -> Problem:
+    """Side of a square by its area, or area of a rectangle."""
     side = r(2, 30)
     unit = random.choice(UNITS)
     thing = random.choice(["квадрата", "квадратного аркуша", "квадратної ділянки", "квадратного саду"])
@@ -304,7 +332,8 @@ def g_area():
     return f"Довжина прямокутника {a} {unit}, ширина {b} {unit}. Знайди його площу в {unit}².", Fraction(a * b)
 
 
-def g_perim():
+def g_perim() -> Problem:
+    """Side of a square by its perimeter, or perimeter of a rectangle."""
     side = r(2, 60)
     unit = random.choice(UNITS)
     thing = random.choice(["квадрата", "квадратної ділянки", "квадратного поля"])
@@ -314,7 +343,8 @@ def g_perim():
     return f"Довжина прямокутника {a} {unit}, ширина {b} {unit}. Знайди його периметр у {unit}.", Fraction(2 * (a + b))
 
 
-def g_vol():
+def g_vol() -> Problem:
+    """Volume of a box or a cube, or the height of a box."""
     unit = random.choice(["см", "дм", "м"])
     form = random.randint(0, 2)
     if form == 0:
@@ -330,7 +360,8 @@ def g_vol():
 
 # --- word problems -----------------------------------------------------------------
 
-def motion():
+def motion() -> Problem:
+    """Distance, speed or time of a uniform motion, or two objects moving towards each other."""
     who = random.choice(["Потяг", "Катер", "Автобус", "Велосипедист", "Літак", "Електричка"])
     v, t = r(10, 90), r(2, 9)
     form = random.randint(0, 3)
@@ -348,7 +379,8 @@ def motion():
     )
 
 
-def word_1():
+def word_1() -> Problem:
+    """One-step word problem."""
     form = random.randint(0, 5)
     if form == 0:
         a, b = r(5, 60), r(2, 20)
@@ -369,7 +401,8 @@ def word_1():
     return f"Щоб наповнити бак на {a * b} л, носять воду відром на {a} л. Скільки відер води потрібно?", Fraction(b)
 
 
-def word_2():
+def word_2() -> Problem:
+    """Two-step word problem."""
     form = random.randint(0, 4)
     if form == 0:
         a = r(400, 999)

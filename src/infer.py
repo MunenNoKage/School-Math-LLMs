@@ -18,7 +18,7 @@ import pandas as pd
 
 from data import OUT_DIR, accuracy, extract_answer, format_answer, load_split, to_fraction
 from prompts import build_chat, is_code_strategy, pick_shots
-from engine import make_engine
+from engine import HFEngine
 from tools import extract_code, printed_to_fraction, run_many
 
 
@@ -73,8 +73,7 @@ def main() -> None:
     parser.add_argument("--max_tokens", type=int, default=1024)
     parser.add_argument("--thinking", action="store_true")
     parser.add_argument("--adapter", default=None, help="LoRA adapter folder")
-    parser.add_argument("--backend", default="hf", help="hf (transformers) or vllm")
-    parser.add_argument("--quant", default="4bit", help="4bit or none, for the hf backend")
+    parser.add_argument("--quant", default="4bit", help="4bit or none (16-bit weights)")
     parser.add_argument("--extra", default=None, help="csv with extra problems, used as split 'extra'")
     parser.add_argument("--limit", type=int, default=None, help="only the first rows, for a quick check")
     args = parser.parse_args()
@@ -87,8 +86,7 @@ def main() -> None:
     if args.extra:
         splits["extra"] = pd.read_csv(args.extra, dtype=str, keep_default_na=False)
 
-    options = {"quant": args.quant} if args.backend == "hf" else {}
-    engine = make_engine(args.backend, args.model, args.adapter, **options)
+    engine = HFEngine(args.model, quant=args.quant, adapter=args.adapter)
     out_dir = OUT_DIR / "preds"
     out_dir.mkdir(parents=True, exist_ok=True)
 

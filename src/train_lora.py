@@ -13,6 +13,7 @@ import json
 import math
 import random
 import time
+from collections.abc import Iterator
 
 import pandas as pd
 import torch
@@ -57,7 +58,7 @@ def answer_loss(model, ids: torch.Tensor, labels: torch.Tensor, mask: torch.Tens
     return F.cross_entropy(logits, targets[keep])
 
 
-def batches(examples: list[dict], batch_size: int, pad_id: int, seed: int):
+def batches(examples: list[dict], batch_size: int, pad_id: int, seed: int) -> Iterator[tuple[torch.Tensor, ...]]:
     """Shuffle, pad on the right and yield tensors."""
     random.Random(seed).shuffle(examples)
     for i in range(0, len(examples), batch_size):

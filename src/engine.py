@@ -1,8 +1,7 @@
-"""Text generation backends.
+"""Batched text generation with transformers.
 
-`hf`   - transformers, works on Windows; 4-bit weights let a 4B model fit an 8 GB GPU.
-`vllm` - much faster batched generation on Linux (Kaggle / Colab).
-Both take a list of chats and return n replies for every chat.
+4-bit weights let a 4B model fit an 8 GB GPU. The engine takes a list of chats
+and returns n replies for every chat.
 """
 
 import time
@@ -55,6 +54,7 @@ class HFEngine:
         self.token_budget = token_budget
 
     def prompt_text(self, chat: list[dict], thinking: bool) -> str:
+        """Chat -> prompt string with the chat template of the model."""
         return self.tokenizer.apply_chat_template(
             chat, tokenize=False, add_generation_prompt=True, enable_thinking=thinking
         )
@@ -111,38 +111,3 @@ class HFEngine:
             half = len(prompts) // 2
             return (self.generate_batch(prompts[:half], n, max_tokens, stop, sampling)
                     + self.generate_batch(prompts[half:], n, max_tokens, stop, sampling))
-
-
-class VLLMEngine:
-    """vLLM engine for a Linux machine with a big enough GPU."""
-
-    def __init__(self, model: str, dtype: str = "float16", tp: int = 1, max_len: int = 4096,
-                 adapter: str | None = None) -> None:
-        from vllm import LLM
-
-        path = MODELS.get(model, model)
-        extra = {"limit_mm_per_prompt": {"image": 0}} if "qwen" not in path.lower() else {}
-        self.llm = LLM(path, dtype=dtype, tensor_parallel_size=tp, max_model_len=max_len,
-                       gpu_memory_utilization=0.9, seed=0, enable_lora=adapter is not None,
-                       max_lora_rank=64, **extra)
-        self.lora = None
-        if adapter:
-            from vllm.lora.request import LoRARequest
-            self.lora = LoRARequest("adapter", 1, adapter)
-
-    def generate(self, chats: list[list[dict]], n: int = 1, temperature: float = 0.0,
-                 max_tokens: int = 1024, thinking: bool = False,
-                 stop: list[str] | None = None) -> list[list[str]]:
-        from vllm import SamplingParams
-
-        params = SamplingParams(n=n, temperature=temperature, top_p=0.95 if temperature > 0 else 1.0,
-                                max_tokens=max_tokens, seed=0, stop=stop)
-        outputs = self.llm.chat(chats, params, use_tqdm=False, lora_request=self.lora,
-                                chat_template_kwargs={"enable_thinking": thinking})
-        return [[c.text for c in out.outputs] for out in outputs]
-
-
-def make_engine(backend: str, model: str, adapter: str | None = None, **kwargs):
-    if backend == "vllm":
-        return VLLMEngine(model, adapter=adapter, **kwargs)
-    return HFEngine(model, adapter=adapter, **kwargs)
