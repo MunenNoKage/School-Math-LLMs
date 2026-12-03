@@ -1,6 +1,7 @@
 """Tables for the notebooks: accuracy of every run, per-skill accuracy and error types."""
 
 import json
+from collections import Counter
 from pathlib import Path
 
 import pandas as pd
@@ -40,6 +41,23 @@ def per_skill(tags: list[str]) -> pd.DataFrame:
         df = load_run(tag)
         columns[tag] = (df["pred"] == df["answer"]).groupby(df["skill"]).mean()
     return pd.DataFrame(columns)
+
+
+def vote_runs(tags: list[str]) -> pd.DataFrame:
+    """Majority vote over the answers of several runs; on a tie the first run wins."""
+    runs = [load_run(tag).set_index("id") for tag in tags]
+    result = runs[0][["skill", "answer"]].copy()
+
+    preds = []
+    for problem_id in result.index:
+        counts = Counter(run.loc[problem_id, "pred"] for run in runs).most_common()
+        best = counts[0][0]
+        if len(counts) > 1 and counts[0][1] == counts[1][1]:
+            best = runs[0].loc[problem_id, "pred"]
+        preds.append(best)
+
+    result["pred"] = preds
+    return result
 
 
 def typical_error_values() -> dict[str, dict[str, str]]:
