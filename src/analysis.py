@@ -60,6 +60,23 @@ def vote_runs(tags: list[str]) -> pd.DataFrame:
     return result
 
 
+def vote_with_samples(greedy_tag: str, sampled_tag: str) -> pd.DataFrame:
+    """Vote over the greedy answer and all sampled answers; on a tie the greedy answer wins."""
+    greedy = load_run(greedy_tag)
+    sampled = load_run(sampled_tag).set_index("id")
+
+    preds = []
+    for row in greedy.itertuples():
+        samples = [a for a in json.loads(sampled.loc[row.id, "answers"]) if a is not None]
+        counts = Counter([row.pred] + samples)
+        top = max(counts.values())
+        preds.append(row.pred if counts[row.pred] == top else counts.most_common(1)[0][0])
+
+    result = greedy.drop(columns=["replies", "answers"])
+    result["pred"] = preds
+    return result
+
+
 def typical_error_values() -> dict[str, dict[str, str]]:
     """For every train problem: {wrong value: misconception id} from `typical_errors`."""
     train, _ = load_data()
@@ -108,9 +125,8 @@ def show_reply(tag: str, problem_id: str, max_chars: int = 1200) -> None:
     print(reply[:max_chars] + (" ..." if len(reply) > max_chars else ""))
 
 
-def save_submission(tag: str, path: Path) -> pd.DataFrame:
-    """Write predictions of a test run in the order of sample_submission.csv."""
-    df = load_run(tag)
+def save_submission(df: pd.DataFrame, path: Path) -> pd.DataFrame:
+    """Write test predictions in the order of sample_submission.csv."""
     _, test = load_data()
     sub = test[["id"]].merge(df[["id", "pred"]], on="id", how="left")
     sub["answer"] = sub["pred"].fillna("0")
