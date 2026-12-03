@@ -50,22 +50,22 @@ Adapter with model card: [MunenNoKage/MamayLM-4B-uk-school-math-lora](https://hu
 
 ## Final model and submissions
 
-The final model is MamayLM-4B + the LoRA adapter trained on the train part and the synthetic problems: zero-shot `code` prompt, greedy decoding, 4-bit weights, the printed number written in the canonical format. All 3,561 test problems got an answer. The second submission is the adapter trained without synthetic data; together they show the effect of the synthetic data on the leaderboard: {LB}
+The final model is MamayLM-4B + the LoRA adapter trained on the train part and the synthetic problems: zero-shot `code` prompt, greedy decoding, 4-bit weights, the printed number written in the canonical format. All 3,561 test problems got an answer. The second submission is the adapter trained without synthetic data, so the two files also show the effect of the synthetic data on the leaderboard.
 
-| Selected submission | Model | Validation |
-| --- | --- | --- |
-| `submissions/01_mamay_sft_synth_code.csv` | MamayLM + LoRA, code | 100.0% |
-| `submissions/02_mamay_sft_code.csv` | MamayLM + LoRA without synthetic data, code | 100.0% |
+| Selected submission | Model | Validation | Public LB |
+| --- | --- | --- | --- |
+| `submissions/01_mamay_sft_synth_code.csv` | MamayLM + LoRA, code | 100.0% | – |
+| `submissions/02_mamay_sft_code.csv` | MamayLM + LoRA without synthetic data, code | 100.0% | – |
 
 ## What did not work
 
 - **The first code prompt** said "use Fraction for fractions". The models then used `Fraction` everywhere: `Fraction(96, 52)` for 96 × 52, `.quantize()` for rounding. Qwen3-4B solved only 85.5% of the train part. Asking for plain arithmetic and `math.gcd`/`math.lcm` gave 99.0%.
-- **CoT and plan-then-solve** stayed below 80%: the models know *what* to do, but lose borrows in long arithmetic, like 1000 − 7 done in the head.
-- **Infrastructure.** Kaggle kernels from the CLI got no GPU and WSL was broken, so vLLM was not an option. On Windows the driver silently moved GPU memory to RAM and generation became about 10× slower; a fixed PyTorch memory limit with batch splitting on out-of-memory solved it. LoRA training first ran out of memory because of the 262k-token vocabulary; computing logits only for the answer tokens fixed it.
+- **Zero-shot CoT and plan-then-solve** stayed below 80%: the models know *what* to do, but lose borrows in long arithmetic, like 1000 − 7 done in the head.
+- **Infrastructure.** Kaggle GPUs were not available, so every run used the laptop GPU. Long generation runs and the first LoRA training ran out of the 8 GB of memory and had to be restarted with smaller batches and a lighter loss computation.
 
 ## How to run
 
-Python 3.12, a CUDA GPU with 8 GB, `pip install torch transformers accelerate peft bitsandbytes pandas pyarrow matplotlib jupyter`, competition files in `data/`. `bash run_all.sh` runs every step in order (about 7 hours on an RTX 4060). The final model alone (the adapter path can also be the Hugging Face id):
+Python 3.12, a CUDA GPU with 8 GB, `pip install -r requirements.txt`, competition files in `data/`. `bash run_all.sh` runs every step in order (about 7 hours on an RTX 4060). The final model alone (the adapter path can also be the Hugging Face id):
 
 ```bash
 python src/infer.py --model mamay --name mamay_sft_synth --adapter outputs/lora/mamay_sft_synth --strategies code --split test --max_tokens 384
