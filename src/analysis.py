@@ -95,7 +95,8 @@ def error_types(tag: str) -> pd.DataFrame:
             kind = "other"
         rows.append({"id": row.id, "skill": row.skill, "statement": row.statement,
                      "answer": row.answer, "pred": row.pred, "kind": kind})
-    return pd.DataFrame(rows)
+    columns = ["id", "skill", "statement", "answer", "pred", "kind"]
+    return pd.DataFrame(rows, columns=columns)
 
 
 def show_reply(tag: str, problem_id: str, max_chars: int = 1200) -> None:
