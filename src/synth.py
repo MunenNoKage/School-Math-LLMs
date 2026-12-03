@@ -467,6 +467,7 @@ if __name__ == "__main__":
     parser.add_argument("--per_skill", type=int, default=150)
     parser.add_argument("--use_per_skill", type=int, default=60, help="problems per skill given to the teacher")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--extra_skills", nargs="*", default=[], help="skills whose unused problems go to synth_extra.csv")
     args = parser.parse_args()
 
     synth = generate(args.per_skill, args.seed)
@@ -476,3 +477,9 @@ if __name__ == "__main__":
     used = synth.groupby("skill").head(args.use_per_skill)
     used.to_csv(OUT_DIR / f"synth{args.use_per_skill}.csv", index=False)
     print(f"{len(synth)} problems saved, {len(used)} of them in synth{args.use_per_skill}.csv")
+
+    if args.extra_skills:
+        unused = synth.drop(used.index)
+        extra = unused[unused["skill"].isin(args.extra_skills)]
+        extra.to_csv(OUT_DIR / "synth_extra.csv", index=False)
+        print(f"{len(extra)} unused problems of {', '.join(args.extra_skills)} saved to synth_extra.csv")
