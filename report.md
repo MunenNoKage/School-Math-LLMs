@@ -44,7 +44,7 @@ With code all arithmetic skills reach 100%. The remaining errors are about under
 | + LoRA | 1,058 train-part programs | **100.0%** | 99.69% |
 | + LoRA | + 1,726 synthetic programs | **100.0%** | **99.87%** |
 
-Both adapters solve every validation problem with the short prompt, so fine-tuning beats the best prompting result. The last few-shot errors (tonnes vs centners, minutes turned into seconds) are gone. With 457 problems a 95% interval for 100% still goes down to 99.2%. Greedy accuracy cannot show the effect of the synthetic data, so I also measured the accuracy of single sampled programs (temperature 0.7, 5 per problem). With synthetic data the wrong samples drop from 7 to 3 of 2,285, mostly mass-unit conversions (`U-MASS`), where the generators add many unit pairs. The effect is small, but it points the same way as the test set: there the two adapters disagree on only 7 of 3,561 problems, all of them mass conversions.
+Both adapters solve every validation problem with the short prompt, so fine-tuning beats the best prompting result. The last few-shot errors (tonnes vs centners, minutes turned into seconds) are gone. With 457 problems a 95% interval for 100% still goes down to 99.2%. Greedy accuracy cannot show the effect of the synthetic data, so I also measured the accuracy of single sampled programs (temperature 0.7, 5 per problem). With synthetic data the wrong samples drop from 7 to 3 of 2,285, mostly mass-unit conversions (`U-MASS`), where the generators add many unit pairs. The effect is small, but the test set agrees: the two adapters disagree on only 7 of 3,561 problems, all of them mass conversions, and on the public leaderboard the adapter with synthetic data makes 2 mistakes instead of 3.
 
 Adapter with model card: [MunenNoKage/MamayLM-4B-uk-school-math-lora](https://huggingface.co/MunenNoKage/MamayLM-4B-uk-school-math-lora).
 
@@ -54,8 +54,8 @@ The final model is MamayLM-4B + the LoRA adapter trained on the train part and t
 
 | Selected submission | Model | Validation | Public LB |
 | --- | --- | --- | --- |
-| `submissions/01_mamay_sft_synth_code.csv` | MamayLM + LoRA, code | 100.0% | – |
-| `submissions/02_mamay_sft_code.csv` | MamayLM + LoRA without synthetic data, code | 100.0% | – |
+| `submissions/01_mamay_sft_synth_code.csv` | MamayLM + LoRA, code | 100.0% | **0.99812** |
+| `submissions/02_mamay_sft_code.csv` | MamayLM + LoRA without synthetic data, code | 100.0% | 0.99719 |
 
 ## What did not work
 
