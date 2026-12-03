@@ -4,8 +4,8 @@ The base model is loaded in 4 bits (QLoRA), so training fits an 8 GB GPU.
 Loss is computed only on the answer of the assistant, not on the prompt.
 
 Usage:
-    python src/train_lora.py --model mamay --data outputs/teacher_code.csv --out outputs/lora/mamay_code
-    python src/train_lora.py --model mamay --data outputs/teacher_code.csv outputs/teacher_code_synth.csv --out outputs/lora/mamay_code_synth
+    python src/train_lora.py --model mamay --data outputs/sft_train.csv --out outputs/lora/mamay_sft
+    python src/train_lora.py --model mamay --data outputs/sft_train.csv outputs/sft_synth.csv --out outputs/lora/mamay_sft_synth
 """
 
 import argparse
@@ -16,6 +16,7 @@ import time
 
 import pandas as pd
 import torch
+import torch.nn.functional as F
 from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, get_cosine_schedule_with_warmup
 
@@ -35,6 +36,25 @@ def encode(tokenizer, statement: str, solution: str, strategy: str, max_len: int
     full_ids = tokenizer(full, add_special_tokens=False).input_ids[:max_len]
     labels = [-100] * len(prompt_ids) + full_ids[len(prompt_ids):]
     return {"input_ids": full_ids, "labels": labels[:len(full_ids)]}
+
+
+def answer_loss(model, ids: torch.Tensor, labels: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """Cross-entropy on the answer tokens only.
+
+    The vocabulary of Gemma has 262k tokens, so logits for every position of a batch take
+    almost 1 GB. Here the head is applied only where the label is known.
+    """
+    base = model.get_base_model()
+    hidden = base.model(
+        input_ids=ids,
+        attention_mask=mask,
+        token_type_ids=torch.zeros_like(ids),
+    ).last_hidden_state
+
+    targets = labels[:, 1:]
+    keep = targets != -100
+    logits = base.lm_head(hidden[:, :-1][keep]).float()
+    return F.cross_entropy(logits, targets[keep])
 
 
 def batches(examples: list[dict], batch_size: int, pad_id: int, seed: int):
@@ -117,14 +137,9 @@ def main() -> None:
         optimizer.zero_grad()
         running, count = 0.0, 0
         for i, (ids, labels, mask) in enumerate(batches(examples, args.batch, tokenizer.pad_token_id, args.seed + epoch)):
-            out = model(
-                input_ids=ids.cuda(),
-                attention_mask=mask.cuda(),
-                labels=labels.cuda(),
-                token_type_ids=torch.zeros_like(ids).cuda(),
-            )
-            (out.loss / args.accum).backward()
-            running += out.loss.item()
+            loss = answer_loss(model, ids.cuda(), labels.cuda(), mask.cuda())
+            (loss / args.accum).backward()
+            running += loss.item()
             count += 1
 
             if (i + 1) % args.accum == 0:
