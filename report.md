@@ -42,38 +42,43 @@ With code all arithmetic skills reach 100%. The remaining errors are about under
 | --- | --- | --- | --- |
 | best prompting (3-shot) | – | 98.7% | 98.51% |
 | + LoRA | 1,058 train-part programs | **100.0%** | 99.69% |
-| + LoRA | + 1,726 synthetic programs | **100.0%** | **99.87%** |
+| + LoRA | + 1,726 synthetic programs | **100.0%** | 99.87% |
+| + LoRA | + 258 more unit conversions | **100.0%** | **99.91%** |
 
-Both adapters solve every validation problem with the short prompt, so fine-tuning beats the best prompting result. The last few-shot errors (tonnes vs centners, minutes turned into seconds) are gone. With 457 problems a 95% interval for 100% still goes down to 99.2%. Greedy accuracy cannot show the effect of the synthetic data, so I also measured the accuracy of single sampled programs (temperature 0.7, 5 per problem). With synthetic data the wrong samples drop from 7 to 3 of 2,285, mostly mass-unit conversions (`U-MASS`), where the generators add many unit pairs. The effect is small, but the test set agrees: the two adapters disagree on only 7 of 3,561 problems, all of them mass conversions, and on the public leaderboard the adapter with synthetic data makes 2 mistakes instead of 3.
+All adapters solve every validation problem with the short prompt, so fine-tuning beats the best prompting result, and the last few-shot errors (tonnes vs centners, minutes turned into seconds) are gone. With 457 problems a 95% interval for 100% still goes down to 99.2%. Greedy accuracy cannot separate the adapters, so I also counted wrong single sampled programs (temperature 0.7, 5 per problem). Synthetic data cuts them from 7 to 3 of 2,285, and the public leaderboard agrees: 2 mistakes instead of 3. Most of these wrong samples were unit conversions, so the third adapter got 270 more synthetic unit problems (`U-MASS`, `U-TIME`, `U-LEN`) that were generated but not used before; the teacher solved 258 of them. Its 2 wrong samples are in rounding and an equation, none in units.
 
 Adapter with model card: [MunenNoKage/MamayLM-4B-uk-school-math-lora](https://huggingface.co/MunenNoKage/MamayLM-4B-uk-school-math-lora).
 
 ## Final model and submissions
 
-The final model is MamayLM-4B + the LoRA adapter trained on the train part and the synthetic problems: zero-shot `code` prompt, greedy decoding, 4-bit weights, the printed number written in the canonical format. All 3,561 test problems got an answer. The second submission is the adapter trained without synthetic data, so the two files also show the effect of the synthetic data on the leaderboard.
+The final model is MamayLM-4B + the third adapter: zero-shot `code` prompt, greedy decoding, 4-bit weights, the printed number written in the canonical format. On 3 test problems ("Запиши в центнерах: 1 т 8 ц") it wrote no program at all and repeated the comment "1 тонна = 10 центнерів" until the token limit. So when a program gives no number, `src/retry.py` asks the model again with sampling (5 programs, T = 0.7), and the programs that ran vote. Here all 5 agreed every time. No validation problem needed a retry, and every test problem got an answer from a program.
 
-| Selected submission | Model | Validation | Public LB |
+| Submission | Model | Validation | Public LB |
 | --- | --- | --- | --- |
-| `submissions/01_mamay_sft_synth_code.csv` | MamayLM + LoRA, code | 100.0% | **0.99812** |
-| `submissions/02_mamay_sft_code.csv` | MamayLM + LoRA without synthetic data, code | 100.0% | 0.99719 |
+| `submissions/03_mamay_sft_units_code.csv` (selected, final) | LoRA with unit conversions, retry | 100.0% | – |
+| `submissions/01_mamay_sft_synth_code.csv` (selected) | LoRA with synthetic data | 100.0% | 0.99812 |
+| `submissions/02_mamay_sft_code.csv` | LoRA, train part only | 100.0% | 0.99719 |
+
+Files 01 and 03 differ in one answer, the "1 т 8 ц" problem above.
 
 ## What did not work
 
 - **The first code prompt** said "use Fraction for fractions". The models then used `Fraction` everywhere: `Fraction(96, 52)` for 96 × 52, `.quantize()` for rounding. Qwen3-4B solved only 85.5% of the train part. Asking for plain arithmetic and `math.gcd`/`math.lcm` gave 99.0%.
-- **Self-consistency** on top of 3-shot code: the vote of 5 sampled programs gives 98.7%, the same as greedy decoding, for 5× the time.
+- **Self-consistency** on top of 3-shot code: the vote of 5 sampled programs gives 98.7%, the same as greedy decoding, for 5× the time. With the fine-tuned model on test the vote did not change a single answer: where the model is unsure, it is unsure in every sample.
 - **Zero-shot CoT and plan-then-solve** stayed below 80%: the models know *what* to do, but lose borrows in long arithmetic, like 1000 − 7 done in the head.
-- **Infrastructure.** Kaggle GPUs were not available, so every run used the laptop GPU. Long generation runs and the first LoRA training ran out of the 8 GB of memory and had to be restarted with smaller batches and a lighter loss computation.
+- **Memory.** Long generation runs and the first LoRA training ran out of the 8 GB and had to be restarted with smaller batches and a lighter loss computation.
 
 ## How to run
 
-Python 3.12, a CUDA GPU with 8 GB, `pip install -r requirements.txt`, competition files in `data/`. `bash run_all.sh` runs every step in order (about 7 hours on an RTX 4060). The final model alone (the adapter path can also be the Hugging Face id):
+Python 3.12, a CUDA GPU with 8 GB, `pip install -r requirements.txt`, competition files in `data/`. `bash run_all.sh` runs every step in order (about 12 hours on an RTX 4060). The final model alone (the adapter path can also be the Hugging Face id):
 
 ```bash
-python src/infer.py --model mamay --name mamay_sft_synth --adapter outputs/lora/mamay_sft_synth --strategies code --split test --max_tokens 384
-python src/make_submission.py --tag mamay_sft_synth__code__test --out submissions/01_mamay_sft_synth_code.csv
+python src/infer.py --model mamay --name mamay_sft_units --adapter outputs/lora/mamay_sft_units --strategies code --split test --max_tokens 384
+python src/retry.py --tag mamay_sft_units__code__test --adapter outputs/lora/mamay_sft_units
+python src/make_submission.py --tag mamay_sft_units__code_retry__test --out submissions/03_mamay_sft_units_code.csv
 ```
 
-Notebooks: `01_eda` (data, answer format, split), `02_prompting` (results, per-skill accuracy, errors), `03_finetuning` (teacher data, training, comparison, figures).
+Notebooks: `01_eda` (data, answer format, split), `02_prompting` (results, per-skill accuracy, errors), `03_finetuning` (teacher data, training, comparison, retry, figures).
 
 ## Appendix
 

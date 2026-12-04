@@ -1,6 +1,6 @@
 """Publish a LoRA adapter with its model card on Hugging Face.
 
-Usage: python src/upload_hf.py --adapter outputs/lora/mamay_sft_synth --repo <user>/<name> --card model_card.md [--private]
+Usage: python src/upload_hf.py --adapter outputs/lora/mamay_sft_units --repo <user>/<name> --card model_card.md [--private]
 """
 
 import argparse
