@@ -55,11 +55,11 @@ The final model is MamayLM-4B with the third adapter, run on 4-bit weights with 
 
 | Submission | Model | Validation | Public LB |
 | --- | --- | --- | --- |
-| `submissions/03_mamay_sft_units_code.csv` | LoRA with unit conversions, retry | 100.0% | – |
+| `submissions/03_mamay_sft_units_code.csv` | LoRA with unit conversions, retry | 100.0% | 0.99812 |
 | `submissions/01_mamay_sft_synth_code.csv` | LoRA with synthetic data | 100.0% | 0.99812 |
 | `submissions/02_mamay_sft_code.csv` | LoRA, train part only | 100.0% | 0.99719 |
 
-I selected 03 as the final submission and 01 as the second one. They differ in one answer, the "1 т 8 ц" problem above.
+I selected 03 as the final submission and 01 as the second one. They differ in one answer, the "1 т 8 ц" problem above. Their public scores are the same, so this problem must be in the private part of the test set.
 
 ## What did not work
 
